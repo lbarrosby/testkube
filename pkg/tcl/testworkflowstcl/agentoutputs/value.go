@@ -150,9 +150,8 @@ func checkString(schema testworkflowsv1.ParameterStringSchema, text string) erro
 	return nil
 }
 
-// compilePattern compiles the pattern as the author wrote it, so the error is the error of that
-// pattern. Text around the pattern, such as ^(?: and )$, can make a pattern that is not valid
-// compile with other alternatives, or make a valid pattern such as \Qgo fail.
+// compilePattern compiles the pattern with no anchors around it, so an error names the pattern
+// of the author and a pattern such as \Qgo keeps its meaning.
 func compilePattern(pattern string) (*regexp.Regexp, error) {
 	compiled, err := regexp.Compile(pattern)
 	if err != nil {

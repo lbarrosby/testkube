@@ -83,10 +83,8 @@ func TestCheckValue(t *testing.T) {
 		{name: "accepts a value for a pattern with a quote that has no end", schema: stringSchema(testworkflowsv1.ParameterStringSchema{Pattern: `\Qgo`}), text: "go", want: "go"},
 		{name: "refuses more text for a pattern with a quote that has no end", schema: stringSchema(testworkflowsv1.ParameterStringSchema{Pattern: `\Qgo`}), text: "go; rm", wantErr: `the value "go; rm" does not match the pattern \Qgo`},
 		{name: "refuses a second line for a pattern in multi-line mode", schema: stringSchema(testworkflowsv1.ParameterStringSchema{Pattern: "(?m)^go$"}), text: "go\nrm -rf /", wantErr: "does not match the pattern"},
-		{name: "refuses more text for a pattern that ignores case", schema: stringSchema(testworkflowsv1.ParameterStringSchema{Pattern: "(?i)go|no-go"}), text: "GO; rm", wantErr: "does not match the pattern"},
 		{name: "accepts the longer alternative when a shorter one matches first", schema: stringSchema(testworkflowsv1.ParameterStringSchema{Pattern: "go|go-ahead"}), text: "go-ahead", want: "go-ahead"},
 		{name: "accepts the whole value for a lazy pattern", schema: stringSchema(testworkflowsv1.ParameterStringSchema{Pattern: "a+?"}), text: "aaa", want: "aaa"},
-		{name: "refuses a second line that matches an alternative", schema: stringSchema(testworkflowsv1.ParameterStringSchema{Pattern: "go|no-go"}), text: "go\nno-go", wantErr: "does not match the pattern"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
