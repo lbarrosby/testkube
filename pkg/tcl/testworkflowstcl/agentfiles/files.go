@@ -16,7 +16,6 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/kubeshop/testkube/cmd/testworkflow-init/instructions"
 	"github.com/kubeshop/testkube/pkg/cloud"
 )
 
@@ -32,8 +31,9 @@ const (
 	MaxNameBytes = 255
 )
 
-// instructionStart is the first byte of an instruction for the init process.
-var instructionStart = instructions.InstructionPrefix[:1]
+// InstructionStart is the first byte of an instruction for the init process. Text with this byte
+// can start an instruction in the log of a step.
+const InstructionStart = "\x01"
 
 // CheckName returns an error for a name that the step cannot write as a file in its files
 // folder. A valid name is a relative path in its short form, with "/" between the folders.
@@ -86,7 +86,7 @@ func Check(files []*cloud.AgentTurnFile) error {
 		names[name] = struct{}{}
 		// A later step can print the file, and the init process reads a line that starts with
 		// this byte as an instruction, such as an output of the step.
-		if strings.Contains(file.GetContent(), instructionStart) {
+		if strings.Contains(file.GetContent(), InstructionStart) {
 			return fmt.Errorf("the file %q has the control character U+0001: write text without it", name)
 		}
 		size := len(file.GetContent())
