@@ -89,8 +89,10 @@
 //     file. The artifacts of the step read their paths from the same directory. A turn that does
 //     not complete writes no file.
 //   - The command checks all files with pkg/tcl/testworkflowstcl/agentfiles before it writes
-//     one. A name that is not a relative path in the working directory, a path through a
-//     symbolic link, or a breach of a limit, fails the step, and the step then writes no file.
+//     one. A name that is not a relative path in the working directory, a name with a format
+//     character, a combining mark or a line separator, a name with a part that starts with "-",
+//     ends with a space or ".", or is ".git", a path through a symbolic link, or a breach of a
+//     limit, fails the step, and the step then writes no file.
 //     When a write fails, the command removes the files that it wrote, so a failed step leaves
 //     no part of the files. A file replaces a file with the same name. The command prints the
 //     name and the size of each file, because the author matches the names in the artifact
