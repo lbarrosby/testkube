@@ -37,6 +37,13 @@
 //     cases the command writes the default outputs first, as for a turn that fails.
 //   - Text from the AI Agent and its tools loses each byte 0x01 before the command prints it or
 //     writes it. With that byte the text can start an instruction for the init process.
+//   - Each log line with text of the AI Agent starts with "│ ", and a line of the step has no
+//     prefix. So a reader sees which lines the model wrote, and the text of the model, which can
+//     come from an attacker, cannot look like a line of the step. A carriage return and the
+//     Unicode line and paragraph separators start a new line with the prefix. A line of the step
+//     keeps text of the model, such as the arguments of a tool call, on one line: a line break
+//     there shows as the two characters \n or \r. Each line loses its control and format
+//     characters, because they can move the cursor or the text direction over the prefix.
 //   - The answer is the file response.md in the results folder of the step, next to the files
 //     of the AI Agent, and it is not a step output. The init process skips an output file above
 //     data.MaxOutputSize, and an answer has no size limit. A later step reads the path of the

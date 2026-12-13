@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/google/uuid"
 	"github.com/spf13/cobra"
@@ -39,6 +40,11 @@ import (
 
 // agentSubject names the agent step in an error of its definition.
 const agentSubject = "The agent step"
+
+// agentTextPrefix starts each log line with text of the AI Agent. A line of the step has no
+// prefix, so a reader sees which lines the model wrote, and the model cannot write a line that
+// looks like a line of the step.
+const agentTextPrefix = "│ "
 
 const (
 	agentPollInterval = 2 * time.Second
@@ -220,7 +226,7 @@ func (s *agentStep) runTurn(ctx context.Context, spec testworkflowsv1.StepAgent)
 		return fmt.Errorf("cannot start the AI Agent %q: %w", spec.Name, err)
 	}
 	turnID := turn.GetId()
-	s.printf("AI Agent %q started. Session: %s\n", spec.Name, plainText(turn.GetSessionId()))
+	s.printf("AI Agent %q started. Session: %s\n", spec.Name, turn.GetSessionId())
 
 	for {
 		s.printEvents(turn.GetEvents())
@@ -299,10 +305,10 @@ func (s *agentStep) cancel(turnID string) {
 
 func (s *agentStep) printEvents(events []*cloud.AgentTurnEvent) {
 	for _, event := range events {
-		text := plainText(event.GetText())
+		text := event.GetText()
 		switch event.GetKind() {
 		case cloud.AgentTurnEventKind_AGENT_TURN_EVENT_KIND_TOOL_CALL:
-			line := "Tool call: " + plainText(event.GetTool())
+			line := "Tool call: " + event.GetTool()
 			if text != "" {
 				line += " " + text
 			}
@@ -313,11 +319,11 @@ func (s *agentStep) printEvents(events []*cloud.AgentTurnEvent) {
 	}
 }
 
-// printText prints a text of the AI Agent and keeps it, so the step does not print the answer
-// a second time.
+// printText prints a text of the AI Agent with agentTextPrefix on each line, and keeps it, so the
+// step does not print the answer a second time.
 func (s *agentStep) printText(text string) {
 	if text = strings.TrimSpace(text); text != "" {
-		s.printf("%s\n", text)
+		fmt.Fprintln(s.out, agentText(text))
 		s.lastText = text
 	}
 }
@@ -484,9 +490,43 @@ func (s *agentStep) toolOutputs() bool {
 	return capabilities.Enabled(s.capabilities, capabilities.CapabilityAgentStepOutputs)
 }
 
+// printf prints one line of the step. The arguments can hold text of the model, such as the
+// arguments of a tool call or the message of a failed turn, so the line goes through stepText.
 func (s *agentStep) printf(format string, args ...any) {
-	fmt.Fprintf(s.out, format, args...)
+	fmt.Fprintln(s.out, stepText(strings.TrimSuffix(fmt.Sprintf(format, args...), "\n")))
 }
+
+// agentText puts agentTextPrefix before each line of text of the model. A carriage return and
+// the Unicode line and paragraph separators also start a line, so their lines get the prefix too.
+func agentText(text string) string {
+	text = strings.NewReplacer("\r\n", "\n", "\r", "\n", "\u2028", "\n", "\u2029", "\n").Replace(text)
+	return agentTextPrefix + strings.ReplaceAll(removeHidden(text), "\n", "\n"+agentTextPrefix)
+}
+
+// stepText keeps a line of the step on one line. A line break in text of the model shows as the
+// two characters \n or \r, so the model cannot add a line without the prefix.
+func stepText(text string) string {
+	return removeHidden(strings.NewReplacer("\r", `\r`, "\n", `\n`, "\u2028", `\n`, "\u2029", `\n`).Replace(text))
+}
+
+// removeHidden removes control and format characters other than a line break and a tab. They can
+// move the cursor or the text direction, and so hide the prefix of a line. It also removes 0x01,
+// which starts an instruction for the init process.
+func removeHidden(text string) string {
+	return strings.Map(func(r rune) rune {
+		if r != '\n' && r != '\t' && (unicode.IsControl(r) || unicode.Is(unicode.Cf, r)) {
+			return -1
+		}
+		return r
+	}, text)
+}
+
+// logSafeError keeps the error that ends the step on one line of the log, because the error can
+// hold text of the model. It keeps the chain of the error, so its stop reason stays.
+type logSafeError struct{ err error }
+
+func (e *logSafeError) Error() string { return stepText(e.err.Error()) }
+func (e *logSafeError) Unwrap() error { return e.err }
 
 // writeStepFile writes a file that the next steps read. They can run as a different user.
 func writeStepFile(path, content string) error {
@@ -543,7 +583,7 @@ func NewAgentCmd() *cobra.Command {
 				toolkitcommon.Fail(step.failWithDefaults(spec.Outputs, err))
 			}
 			if err := step.run(cmd.Context(), resolved); err != nil {
-				toolkitcommon.Fail(err)
+				toolkitcommon.Fail(&logSafeError{err: err})
 			}
 		},
 	}
